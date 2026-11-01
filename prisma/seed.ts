@@ -1,0 +1,64 @@
+import { PrismaClient } from '@prisma/client'
+
+const prisma = new PrismaClient()
+
+async function main() {
+  // Adatok törlése a tiszta kezdéshez
+  await prisma.ticket.deleteMany()
+  await prisma.show.deleteMany()
+  await prisma.event.deleteMany()
+
+  // Minta színházi előadás létrehozása
+  const event = await prisma.event.create({
+    data: {
+      title: 'A Képzelt Beteg',
+      description: 'Molière híres klasszikus vígjátéka két felvonásban.',
+      category: 'színház',
+      shows: {
+        create: [
+          {
+            startTime: new Date('2026-11-15T19:00:00Z'),
+            location: 'Nagyszínpad',
+          },
+        ],
+      },
+    },
+    include: {
+      shows: true,
+    },
+  })
+
+  const showId = event.shows[0].id
+
+  // 12 darab szék/jegy generálása az előadáshoz (A1-A6, B1-B6)
+  const rows = ['A', 'B']
+  const seatsPerRow = 6
+  const ticketsData = []
+
+  for (const row of rows) {
+    for (let i = 1; i <= seatsPerRow; i++) {
+      ticketsData.push({
+        showId: showId,
+        seatNumber: `${row}${i}`,
+        price: 4500,
+        status: 'FREE', // Alapértelmezetten mind szabad
+      })
+    }
+  }
+
+  await prisma.ticket.createMany({
+    data: ticketsData,
+  })
+
+  console.log('Minta esemény, előadás és 12 db ülőhely sikeresen feltöltve!')
+}
+
+main()
+  .then(async () => {
+    await prisma.$disconnect()
+  })
+  .catch(async (e) => {
+    console.error(e)
+    await prisma.$disconnect()
+    process.exit(1)
+  })
