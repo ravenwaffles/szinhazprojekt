@@ -4,14 +4,18 @@ import { prisma } from '@/lib/prisma';
 import { verifyPassword } from '@/lib/password';
 import { createSession, getAdmin } from '@/lib/auth';
 
+// Admin belépési oldal (/admin/login).
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  // Aki már be van lépve, az nem kapja meg újra a belépési oldalt, hanem az adminra kerül
   if (await getAdmin()) redirect('/admin');
+  // Az ?error=1 jelzi, hogy az előző belépési kísérlet sikertelen volt
   const { error } = await searchParams;
 
+  // SERVER ACTION: belépés ellenőrzése
   async function login(formData: FormData) {
     'use server';
 
@@ -21,10 +25,13 @@ export default async function LoginPage({
     if (!username || !password) redirect('/admin/login?error=1');
 
     const user = await prisma.adminUser.findUnique({ where: { username } });
+    // Szándékosan ugyanazt a hibaüzenetet adjuk ismeretlen felhasználónévre és hibás jelszóra is,
+    // így a hibaüzenetből nem lehet kitalálni, hogy melyik felhasználónév létezik.
     if (!user || !verifyPassword(password, user.passwordHash)) {
       redirect('/admin/login?error=1');
     }
 
+    // Sikeres belépés: aláírt munkamenet-süti létrehozása, majd az admin felületre
     await createSession(user.id);
     redirect('/admin');
   }
@@ -35,6 +42,7 @@ export default async function LoginPage({
         <h1 className="text-2xl font-bold text-indigo-900 mb-1">Admin belépés</h1>
         <p className="text-sm text-gray-500 mb-6">Csak szervezők számára.</p>
 
+        {/* Hibaüzenet sikertelen belépés után (a role="alert" miatt a képernyőolvasó is felolvassa) */}
         {error && (
           <div
             role="alert"

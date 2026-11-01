@@ -2,8 +2,10 @@ import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+// Mindig friss adatot kérjen az adatbázisból, ne tárolja el az oldalt előre
 export const dynamic = 'force-dynamic';
 
+// Esemény adatlapja (/events/<azonosító>): az esemény adatai és az előadási időpontok.
 export default async function EventDetailPage({
   params,
 }: {
@@ -11,7 +13,8 @@ export default async function EventDetailPage({
 }) {
   const { id } = await params;
 
-  // Lekérjük az adott eseményt a hozzá tartozó előadási időpontokkal (shows)
+  // Lekérjük az adott eseményt a hozzá tartozó előadási időpontokkal (shows).
+  // A jegyeket is betöltjük, bár most nem jelenítjük meg (később a szabad helyek számához jó lehet).
   const event = await prisma.event.findUnique({
     where: { id },
     include: {
@@ -23,6 +26,7 @@ export default async function EventDetailPage({
     },
   });
 
+  // Ha nincs ilyen azonosítójú esemény, 404-es oldalt mutat
   if (!event) {
     notFound();
   }
@@ -48,6 +52,7 @@ export default async function EventDetailPage({
 
         <h2 className="text-xl font-bold text-gray-800 mb-4">Elérhető előadások és időpontok</h2>
 
+        {/* Ha nincs meghirdetett időpont, tájékoztató szöveget mutat */}
         {event.shows.length === 0 ? (
           <p className="text-gray-500 italic">Ehhez az eseményhez még nincs meghirdetve időpont.</p>
         ) : (
@@ -67,12 +72,13 @@ export default async function EventDetailPage({
                   <p className="text-sm text-gray-500">Helyszín: {show.location}</p>
                 </div>
 
+                {/* Az előadás ülésrendjére és foglalására visz */}
                 <Link
-  href={`/shows/${show.id}`}
-  className="mt-3 sm:mt-0 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition inline-block text-center"
->
-  Jegyválasztás / Ülésrend
-</Link>
+                  href={`/shows/${show.id}`}
+                  className="mt-3 sm:mt-0 bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition inline-block text-center"
+                >
+                  Jegyválasztás / Ülésrend
+                </Link>
               </div>
             ))}
           </div>

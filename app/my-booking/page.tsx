@@ -2,34 +2,46 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 
+// Foglalás megkeresése a látogatónak (/my-booking).
+// Fiók nélkül működik: a foglalási azonosító és a foglaláskor megadott e-mail cím együtt azonosít.
 export default async function MyBookingPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; cancelled?: string }>;
 }) {
+  // Az ?error=1 sikertelen keresést, a ?cancelled=1 sikeres lemondást jelez
   const { error, cancelled } = await searchParams;
 
+  // SERVER ACTION: a foglalás megkeresése
   async function findBooking(formData: FormData) {
     'use server';
 
+    // Az azonosítót kisbetűssé alakítjuk és a "#" jelet levesszük, így a látogató úgy is megadhatja,
+    // ahogy a visszaigazoláson látta (#3F9A12BC)
     const code = ((formData.get('code') as string) ?? '')
       .replace('#', '')
       .trim()
       .toLowerCase();
     const email = ((formData.get('email') as string) ?? '').trim().toLowerCase();
 
+    // Legalább 8 karakter kell, hogy egy rövid részlet ne egyezzen sok foglalással
     if (code.length < 8 || !email) redirect('/my-booking?error=1');
 
+    // A látogatónak mutatott azonosító a belső azonosító eleje, ezért "kezdődik vele" alapon keresünk
     const candidates = await prisma.booking.findMany({
       where: { id: { startsWith: code } },
       take: 5,
     });
+    // Az e-mail címnek is egyeznie kell (kis- és nagybetű nem számít)
     const match = candidates.find((b) => b.email.toLowerCase() === email);
 
+    // Ugyanazt a hibát adjuk rossz azonosítóra és rossz e-mailre is,
+    // így nem lehet kitalálni, hogy melyik foglalás létezik.
     if (!match) redirect('/my-booking?error=1');
     redirect(`/bookings/${match.id}`);
   }
 
+  // Közös stílusok az űrlapmezőkhöz
   const input = 'w-full p-2.5 border rounded-lg bg-white text-sm';
   const label = 'block text-xs font-semibold text-gray-700 mb-1';
 
@@ -44,6 +56,7 @@ export default async function MyBookingPage({
           Add meg a foglalási azonosítót és a foglaláskor használt e-mail címet.
         </p>
 
+        {/* Sikerüzenet lemondás után */}
         {cancelled && (
           <div
             role="status"
@@ -52,6 +65,7 @@ export default async function MyBookingPage({
             A foglalást lemondtuk, a székek újra szabadok.
           </div>
         )}
+        {/* Hibaüzenet sikertelen keresés után */}
         {error && (
           <div
             role="alert"

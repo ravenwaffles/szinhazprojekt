@@ -2,13 +2,16 @@ import { PrismaClient } from '@prisma/client'
 
 const prisma = new PrismaClient()
 
+// Mintaadat-feltöltő script. Futtatás: npx prisma db seed
+// Törli a meglévő eseményeket, előadásokat és jegyeket, majd újra létrehoz egy mintaesemény.
 async function main() {
-  // Adatok törlése a tiszta kezdéshez
+  // Adatok törlése a tiszta kezdéshez (a jegyek előbb, mert az előadásra hivatkoznak)
+  await prisma.booking.deleteMany()
   await prisma.ticket.deleteMany()
   await prisma.show.deleteMany()
   await prisma.event.deleteMany()
 
-  // Minta színházi előadás létrehozása
+  // Minta színházi előadás létrehozása egy előadási időponttal
   const event = await prisma.event.create({
     data: {
       title: 'A Képzelt Beteg',
@@ -23,6 +26,7 @@ async function main() {
         ],
       },
     },
+    // Az előadást is visszakérjük, mert az azonosítója kell a jegyek létrehozásához
     include: {
       shows: true,
     },
@@ -30,7 +34,8 @@ async function main() {
 
   const showId = event.shows[0].id
 
-  // 12 darab szék/jegy generálása az előadáshoz (A1-A6, B1-B6)
+  // 12 darab szék/jegy generálása az előadáshoz (A1-A6, B1-B6).
+  // Egy szék egy jegy-rekord: a státusza dönti el, hogy szabad vagy foglalt.
   const rows = ['A', 'B']
   const seatsPerRow = 6
   const ticketsData = []
@@ -46,6 +51,7 @@ async function main() {
     }
   }
 
+  // Egyetlen lekérdezéssel hozza létre az összes jegyet (gyorsabb, mint egyesével)
   await prisma.ticket.createMany({
     data: ticketsData,
   })

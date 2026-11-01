@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+// Újrahasználható gomb megerősítő ablakkal ("Biztosan törölni akarod? Igen / Nem").
+// A gombot egy <form> belsejébe kell tenni: a megerősítés után ez a komponens küldi el az űrlapot,
+// ami a Server Actiont hívja. Megerősítés nélkül nem történik semmi.
+// Kliensoldali komponens, mert a felugró ablakot a böngészőben kezeli.
 export default function ConfirmButton({
   label,
   title,
@@ -9,17 +13,19 @@ export default function ConfirmButton({
   confirmLabel = 'Igen',
   className = '',
 }: {
-  label: string;
-  title: string;
-  message: string;
-  confirmLabel?: string;
-  className?: string;
+  label: string; // a gomb felirata
+  title: string; // az ablak címe (a kérdés)
+  message: string; // az ablak magyarázó szövege
+  confirmLabel?: string; // a megerősítő gomb felirata
+  className?: string; // a gomb megjelenése
 }) {
+  // Nyitva van-e az ablak
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
-  // Megnyitáskor a "Nem" gombra kerül a fókusz, Esc bezárja
+  // Megnyitáskor a fókusz a "Nem" gombra kerül, így egy véletlen Enter nem töröl.
+  // Az Esc billentyű bezárja az ablakot.
   useEffect(() => {
     if (!open) return;
     cancelRef.current?.focus();
@@ -27,6 +33,7 @@ export default function ConfirmButton({
       if (e.key === 'Escape') setOpen(false);
     };
     window.addEventListener('keydown', onKey);
+    // Az ablak bezárásakor eltávolítjuk a billentyűfigyelőt
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
@@ -38,6 +45,7 @@ export default function ConfirmButton({
 
   return (
     <>
+      {/* A gomb önmagában nem küld űrlapot (type="button"), csak megnyitja az ablakot */}
       <button
         ref={triggerRef}
         type="button"
@@ -48,10 +56,13 @@ export default function ConfirmButton({
       </button>
 
       {open && (
+        // Sötét háttér: a rá kattintás bezárja az ablakot
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           onClick={() => setOpen(false)}
         >
+          {/* Az ablak: akadálymentességi szerepkört kapott, hogy a képernyőolvasó felolvassa.
+              A kattintás nem terjed tovább a háttérre, így az ablakra kattintva nem záródik be. */}
           <div
             role="alertdialog"
             aria-modal="true"

@@ -1,8 +1,10 @@
 import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 
+// Mindig friss adatot kérjen az adatbázisból, ne tárolja el az oldalt előre
 export const dynamic = 'force-dynamic';
 
+// Főoldal: az összes meghirdetett esemény kártyákon.
 export default async function HomePage() {
   const events = await prisma.event.findMany();
 
@@ -13,10 +15,12 @@ export default async function HomePage() {
           Színházi és Koncertjegy-foglaló
         </h1>
 
-      <Link href="/my-booking" className="text-sm text-indigo-600 hover:underline">
-        Foglalásom megtekintése →
-      </Link>
+        {/* A már meglévő foglalás megkereséséhez (azonosító + e-mail) */}
+        <Link href="/my-booking" className="text-sm text-indigo-600 hover:underline">
+          Foglalásom megtekintése →
+        </Link>
 
+        {/* Ha még nincs esemény, tájékoztató üzenetet mutat */}
         {events.length === 0 ? (
           <div className="bg-white border border-gray-200 p-8 rounded-xl shadow-sm text-center">
             <p className="text-gray-600 text-lg">Még nincsenek feltöltött események az adatbázisban.</p>
@@ -24,6 +28,7 @@ export default async function HomePage() {
         ) : (
           <div className="grid gap-6 md:grid-cols-2">
             {events.map((event) => (
+              // Az egész kártya kattintható, az esemény adatlapjára visz
               <Link key={event.id} href={`/events/${event.id}`}>
                 <div className="border p-6 rounded-xl shadow-sm bg-white hover:shadow-md transition cursor-pointer h-full flex flex-col justify-between">
                   <div>

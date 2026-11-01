@@ -5,13 +5,19 @@ import { redirect } from 'next/navigation';
 import { requireAdmin, destroySession } from '@/lib/auth';
 import ConfirmButton from '@/app/components/ConfirmButton';
 
+// Admin felület: események, előadások foglaltsága és foglalások kezelése.
+// Szerveroldalon készül, az adatokat közvetlenül az adatbázisból kéri le.
 export default async function AdminPage() {
-      await requireAdmin();
+  // Védelem: érvényes munkamenet nélkül átirányít a belépési oldalra
+  await requireAdmin();
+
+  // Az előadások a jegyeikkel együtt: a foglaltsági sávokhoz meg kell számolni a foglalt székeket
   const shows = await prisma.show.findMany({
     orderBy: { startTime: 'asc' },
     include: { event: true, tickets: true },
   });
 
+  // A foglalások a jegyekkel és az előadással együtt a táblázathoz, legújabb elöl
   const bookings = await prisma.booking.findMany({
     orderBy: { createdAt: 'desc' },
     include: {
@@ -22,7 +28,8 @@ export default async function AdminPage() {
     },
   });
 
-    const events = await prisma.event.findMany({
+  // Az események listája az előadások számával együtt
+  const events = await prisma.event.findMany({
     orderBy: { createdAt: 'desc' },
     include: { _count: { select: { shows: true } } },
   });
@@ -30,11 +37,15 @@ export default async function AdminPage() {
   // SERVER ACTION: foglalás lemondása, a székek felszabadítása
   async function cancelBooking(formData: FormData) {
     'use server';
-        await requireAdmin();
+    // A Server Action külön, közvetlenül hívható végpont, ezért az oldal védelme
+    // önmagában nem elég: minden műveletnél újra ellenőrizzük a belépést.
+    await requireAdmin();
 
     const bookingId = formData.get('bookingId') as string;
     if (!bookingId) return;
 
+    // Egy tranzakcióban fut: a székek felszabadítása és a foglalás törlése
+    // vagy együtt sikerül, vagy együtt marad el, félig kész állapot nem maradhat vissza.
     await prisma.$transaction([
       prisma.ticket.updateMany({
         where: { bookingId },
@@ -46,14 +57,16 @@ export default async function AdminPage() {
     revalidatePath('/admin');
   }
 
-    // SERVER ACTION: esemény törlése a hozzá tartozó foglalásokkal együtt
+  // SERVER ACTION: esemény törlése a hozzá tartozó foglalásokkal együtt
   async function deleteEvent(formData: FormData) {
     'use server';
-        await requireAdmin();
+    await requireAdmin();
 
     const eventId = formData.get('eventId') as string;
     if (!eventId) return;
 
+    // Az esemény törlésekor az előadások és jegyek automatikusan törlődnek (Cascade),
+    // a foglalások viszont külön táblában vannak, ezért azokat előbb mi töröljük.
     const affected = await prisma.booking.findMany({
       where: { tickets: { some: { show: { eventId } } } },
       select: { id: true },
@@ -68,7 +81,8 @@ export default async function AdminPage() {
     revalidatePath('/admin');
   }
 
-    async function logout() {
+  // SERVER ACTION: kijelentkezés (a munkamenet-süti törlése)
+  async function logout() {
     'use server';
     await destroySession();
     redirect('/admin/login');
@@ -80,7 +94,7 @@ export default async function AdminPage() {
         <Link href="/" className="text-indigo-600 hover:text-indigo-800 text-sm font-semibold">
           ← Vissza a főoldalra
         </Link>
-                <div className="flex items-center justify-between mt-3 mb-8">
+        <div className="flex items-center justify-between mt-3 mb-8">
           <h1 className="text-3xl font-bold text-indigo-900">Admin felület</h1>
           <form action={logout}>
             <button
@@ -92,7 +106,7 @@ export default async function AdminPage() {
           </form>
         </div>
 
-        {/* ESEMÉNYEK */}
+        {/* ESEMÉNYEK: lista, új esemény felvitele, törlés megerősítéssel */}
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xl font-bold text-gray-800">Események ({events.length})</h2>
           <Link
@@ -116,6 +130,7 @@ export default async function AdminPage() {
               </div>
               <form action={deleteEvent}>
                 <input type="hidden" name="eventId" value={e.id} />
+                {/* A gomb a megerősítő ablak után küldi el az űrlapot */}
                 <ConfirmButton
                   label="Törlés"
                   title="Biztosan törölni akarod az eseményt?"
@@ -128,12 +143,13 @@ export default async function AdminPage() {
           ))}
         </div>
 
-        {/* FOGLALTSÁG */}
+        {/* FOGLALTSÁG: előadásonként a foglalt és az összes hely aránya */}
         <h2 className="text-xl font-bold text-gray-800 mb-3">Előadások foglaltsága</h2>
         <div className="grid gap-4 md:grid-cols-2 mb-10">
           {shows.map((show) => {
             const total = show.tickets.length;
             const booked = show.tickets.filter((t) => t.status === 'BOOKED').length;
+            // Nullával osztás ellen: ha nincs szék, a százalék 0
             const percent = total === 0 ? 0 : Math.round((booked / total) * 100);
             return (
               <div key={show.id} className="bg-white border rounded-xl p-5 shadow-sm">
@@ -159,7 +175,7 @@ export default async function AdminPage() {
           })}
         </div>
 
-        {/* FOGLALÁSOK */}
+        {/* FOGLALÁSOK: táblázat lemondási lehetőséggel */}
         <h2 className="text-xl font-bold text-gray-800 mb-3">
           Foglalások ({bookings.length})
         </h2>
@@ -184,6 +200,7 @@ export default async function AdminPage() {
               </thead>
               <tbody>
                 {bookings.map((b) => {
+                  // Egy foglalás egy előadásra szól, elég az első jegy előadását venni
                   const show = b.tickets[0]?.show;
                   const total = b.tickets.reduce((sum, t) => sum + t.price, 0);
                   return (
@@ -223,7 +240,7 @@ export default async function AdminPage() {
                       <td className="px-4 py-3">
                         <form action={cancelBooking}>
                           <input type="hidden" name="bookingId" value={b.id} />
-                            <ConfirmButton
+                          <ConfirmButton
                             label="Lemondás"
                             title="Biztosan lemondod a foglalást?"
                             message={`A(z) #${b.id.slice(0, 8).toUpperCase()} foglalás (${b.customerName}) törlődik, a székek pedig újra szabadok lesznek.`}
