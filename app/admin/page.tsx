@@ -5,19 +5,20 @@ import { redirect } from 'next/navigation';
 import { requireAdmin, destroySession } from '@/lib/auth';
 import ConfirmButton from '@/app/components/ConfirmButton';
 
-// Admin felület: események, előadások foglaltsága és foglalások kezelése.
+// Main admin felület. Események, előadások, és foglalások kezelése.
 // Szerveroldalon készül, az adatokat közvetlenül az adatbázisból kéri le.
 export default async function AdminPage() {
-  // Védelem: érvényes munkamenet nélkül átirányít a belépési oldalra
+
+  // Védelem. Érvényes munkamenet nélkül átirányít a belépési oldalra.
   await requireAdmin();
 
-  // Az előadások a jegyeikkel együtt: a foglaltsági sávokhoz meg kell számolni a foglalt székeket
+  // Az előadások a jegyeikkel együtt. A foglaltsági arány sávhoz megszámolja a székeket.
   const shows = await prisma.show.findMany({
     orderBy: { startTime: 'asc' },
     include: { event: true, tickets: true },
   });
 
-  // A foglalások a jegyekkel és az előadással együtt a táblázathoz, legújabb elöl
+  // A foglalások a jegyekkel és az előadással együtt a táblázathoz, a legújabb foglalások felül/elöl.
   const bookings = await prisma.booking.findMany({
     orderBy: { createdAt: 'desc' },
     include: {
@@ -28,24 +29,22 @@ export default async function AdminPage() {
     },
   });
 
-  // Az események listája az előadások számával együtt
+  // Az események listája.
   const events = await prisma.event.findMany({
     orderBy: { createdAt: 'desc' },
-    include: { _count: { select: { shows: true } } },
   });
 
-  // SERVER ACTION: foglalás lemondása, a székek felszabadítása
+  // Szerver function. Foglalás lemondása, a székek felszabadítása.
   async function cancelBooking(formData: FormData) {
     'use server';
-    // A Server Action külön, közvetlenül hívható végpont, ezért az oldal védelme
-    // önmagában nem elég: minden műveletnél újra ellenőrizzük a belépést.
+
+    // Külön védelem a műveletnek, mert a szerver function külön is meghívható.
     await requireAdmin();
 
     const bookingId = formData.get('bookingId') as string;
     if (!bookingId) return;
 
-    // Egy tranzakcióban fut: a székek felszabadítása és a foglalás törlése
-    // vagy együtt sikerül, vagy együtt marad el, félig kész állapot nem maradhat vissza.
+    // A székek felszabadítása és a foglalás törlése egyszerre fut, így ha valami nem sikerül, nem marad félig kész állapot.
     await prisma.$transaction([
       prisma.ticket.updateMany({
         where: { bookingId },
@@ -57,16 +56,18 @@ export default async function AdminPage() {
     revalidatePath('/admin');
   }
 
-  // SERVER ACTION: esemény törlése a hozzá tartozó foglalásokkal együtt
+  // Szerver function. Esemény törlése a hozzá tartozó foglalásokkal együtt.
   async function deleteEvent(formData: FormData) {
     'use server';
+
+    // Külön védelem a műveletnek, mert a szerver function külön is meghívható.
     await requireAdmin();
 
     const eventId = formData.get('eventId') as string;
     if (!eventId) return;
 
-    // Az esemény törlésekor az előadások és jegyek automatikusan törlődnek (Cascade),
-    // a foglalások viszont külön táblában vannak, ezért azokat előbb mi töröljük.
+    // Az esemény törlésekor az előadások és jegyek automatikusan - Cascade - törlődnek,
+    // a foglalások viszont külön táblában vannak, ezért azokat előbb külön töröljük.
     const affected = await prisma.booking.findMany({
       where: { tickets: { some: { show: { eventId } } } },
       select: { id: true },
@@ -81,7 +82,7 @@ export default async function AdminPage() {
     revalidatePath('/admin');
   }
 
-  // SERVER ACTION: kijelentkezés (a munkamenet-süti törlése)
+  // Szerver function. Kijelentkezés és cookie törlése.
   async function logout() {
     'use server';
     await destroySession();
@@ -106,7 +107,7 @@ export default async function AdminPage() {
           </form>
         </div>
 
-        {/* ESEMÉNYEK: lista, új esemény felvitele, törlés megerősítéssel */}
+        {/* Események, lista, új esemény felvitele, törlés megerősítéssel. */}
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xl font-bold text-gray-800">Események ({events.length})</h2>
           <Link
@@ -125,12 +126,12 @@ export default async function AdminPage() {
               <div>
                 <p className="font-semibold text-gray-800">{e.title}</p>
                 <p className="text-sm text-gray-500">
-                  {e.category} • {e._count.shows} előadás
+                  {e.category}
                 </p>
               </div>
               <form action={deleteEvent}>
                 <input type="hidden" name="eventId" value={e.id} />
-                {/* A gomb a megerősítő ablak után küldi el az űrlapot */}
+                {/* A gomb a megerősítő ablak után küldi el az űrlapot. */}
                 <ConfirmButton
                   label="Törlés"
                   title="Biztosan törölni akarod az eseményt?"
@@ -143,13 +144,14 @@ export default async function AdminPage() {
           ))}
         </div>
 
-        {/* FOGLALTSÁG: előadásonként a foglalt és az összes hely aránya */}
+        {/* Foglaltsági sáv. Előadásonként a foglalt és az összes hely aránya. */}
         <h2 className="text-xl font-bold text-gray-800 mb-3">Előadások foglaltsága</h2>
         <div className="grid gap-4 md:grid-cols-2 mb-10">
           {shows.map((show) => {
             const total = show.tickets.length;
             const booked = show.tickets.filter((t) => t.status === 'BOOKED').length;
-            // Nullával osztás ellen: ha nincs szék, a százalék 0
+
+            // Ha nincs szék, 0-val való osztás helyett szimplán 0% a foglaltság.
             const percent = total === 0 ? 0 : Math.round((booked / total) * 100);
             return (
               <div key={show.id} className="bg-white border rounded-xl p-5 shadow-sm">
@@ -175,7 +177,7 @@ export default async function AdminPage() {
           })}
         </div>
 
-        {/* FOGLALÁSOK: táblázat lemondási lehetőséggel */}
+        {/* Foglalások, táblázat lemondási lehetőséggel */}
         <h2 className="text-xl font-bold text-gray-800 mb-3">
           Foglalások ({bookings.length})
         </h2>
@@ -200,7 +202,8 @@ export default async function AdminPage() {
               </thead>
               <tbody>
                 {bookings.map((b) => {
-                  // Egy foglalás egy előadásra szól, elég az első jegy előadását venni
+
+                  // Egy foglalás egy előadásra szól, ezért elég egy - például az első - jegy előadását venni.
                   const show = b.tickets[0]?.show;
                   const total = b.tickets.reduce((sum, t) => sum + t.price, 0);
                   return (

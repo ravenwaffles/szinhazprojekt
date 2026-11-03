@@ -9,39 +9,40 @@ export default async function MyBookingPage({
 }: {
   searchParams: Promise<{ error?: string; cancelled?: string }>;
 }) {
-  // Az ?error=1 sikertelen keresést, a ?cancelled=1 sikeres lemondást jelez
+
+  // Az ?error=1 sikertelen keresést, a ?cancelled=1 sikeres lemondást jelent.
   const { error, cancelled } = await searchParams;
 
-  // SERVER ACTION: a foglalás megkeresése
+  // Szerver function: a foglalás megkeresése.
   async function findBooking(formData: FormData) {
     'use server';
 
-    // Az azonosítót kisbetűssé alakítjuk és a "#" jelet levesszük, így a látogató úgy is megadhatja,
-    // ahogy a visszaigazoláson látta (#3F9A12BC)
+    // Az azonosítót kisbetűssé alakítja és a "#" jelet leveszi, így a látogató úgy is megadhatja,
+    // ahogy a visszaigazoláson látta (pl. #3F9A12BC), vagy simán "#" nélkül (pl. 3F9A12BC)
     const code = ((formData.get('code') as string) ?? '')
       .replace('#', '')
       .trim()
       .toLowerCase();
     const email = ((formData.get('email') as string) ?? '').trim().toLowerCase();
 
-    // Legalább 8 karakter kell, hogy egy rövid részlet ne egyezzen sok foglalással
+    // Legalább 8 karakter kell, hogy egy rövid részlet ne egyezzen sok foglalásnál.
     if (code.length < 8 || !email) redirect('/my-booking?error=1');
 
-    // A látogatónak mutatott azonosító a belső azonosító eleje, ezért "kezdődik vele" alapon keresünk
+    // A látogatónak mutatott azonosító a belső azonosító eleje, ezért "startsWith" alapon keres.
     const candidates = await prisma.booking.findMany({
       where: { id: { startsWith: code } },
       take: 5,
     });
-    // Az e-mail címnek is egyeznie kell (kis- és nagybetű nem számít)
+
+    // E-mail cím csekkolás.
     const match = candidates.find((b) => b.email.toLowerCase() === email);
 
-    // Ugyanazt a hibát adjuk rossz azonosítóra és rossz e-mailre is,
+    // Ugyanazt a hibát adja rossz azonosítóra és rossz e-mailre is,
     // így nem lehet kitalálni, hogy melyik foglalás létezik.
     if (!match) redirect('/my-booking?error=1');
     redirect(`/bookings/${match.id}`);
   }
 
-  // Közös stílusok az űrlapmezőkhöz
   const input = 'w-full p-2.5 border rounded-lg bg-white text-sm';
   const label = 'block text-xs font-semibold text-gray-700 mb-1';
 

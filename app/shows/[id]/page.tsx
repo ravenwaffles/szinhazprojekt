@@ -5,7 +5,7 @@ import SeatPicker from '@/app/components/SeatPicker';
 import { revalidatePath } from 'next/cache';
 
 // Egy előadás ülésrendje és a foglalás (/shows/<előadás azonosítója>).
-// Ez a projekt legfontosabb oldala: itt történik a székválasztás és a foglalás rögzítése.
+// Itt történik a székválasztás és a foglalás rögzítése.
 export default async function ShowBookingPage({
   params,
   searchParams,
@@ -42,7 +42,7 @@ export default async function ShowBookingPage({
   );
   const cardMaxWidth = Math.min(1400, Math.max(768, cols * 44 + 160));
 
-  // SERVER ACTION: A foglalás elmentése az adatbázisban.
+  // Szerver function. A foglalás elmentése az adatbázisban.
   // A szerveren fut, a böngésző csak az űrlap adatait küldi el.
   async function bookTickets(formData: FormData) {
     'use server';
@@ -51,34 +51,31 @@ export default async function ShowBookingPage({
     const customerName = formData.get('customerName') as string;
     const email = formData.get('email') as string;
 
-    // Hiányzó adatnál nem csinál semmit
+    // Hiányzó adatnál nem csinál semmit.
     if (!ticketIdsRaw || !customerName || !email) return;
 
-    // A kijelölt székek azonosítói JSON-szövegként érkeznek a rejtett mezőből
+    // A kijelölt székek azonosítói JSON-szövegként érkeznek a rejtett mezőből.
     const ticketIds: string[] = JSON.parse(ticketIdsRaw);
 
     let bookingId: string | null = null;
 
     try {
-      // TRANZAKCIÓ: a foglalás létrehozása és a székek lefoglalása egy egységet alkot.
-      // Ha bármi hiba van, az egész visszagörgetődik, így nem maradhat vissza
-      // "félig kész" foglalás (pl. foglalás székek nélkül).
+
+      // Tranzakció. A foglalás létrehozása és a székek lefoglalása egyszerre.
       bookingId = await prisma.$transaction(async (tx) => {
         const booking = await tx.booking.create({
           data: { customerName, email },
         });
 
-        // PÁRHUZAMOS FOGLALÁSOK VÉDELME: a székeket csak akkor állítjuk foglaltra,
-        // ha még szabadok (status: 'FREE'). Ha közben valaki más már lefoglalta
-        // valamelyiket, az a szék kimarad a frissítésből.
+        // Párhuzamos foglalások védelme. A székeket csak akkor állítja foglaltra, ha még szabadok (status: 'FREE').
+        // Ha közben valaki más már lefoglalta valamelyiket, az a szék kimarad a frissítésből.
         const result = await tx.ticket.updateMany({
           where: { id: { in: ticketIds }, status: 'FREE' },
           data: { status: 'BOOKED', bookingId: booking.id },
         });
 
-        // Ha kevesebb széket sikerült frissíteni, mint amennyit a látogató kért,
-        // akkor valamelyik szék közben foglalt lett: hibát dobunk,
-        // ettől a teljes tranzakció visszagörgetődik.
+        // Ha kevesebb széket sikerült frissíteni, mint amennyit a látogató kért, akkor valamelyik szék közben foglalt lett.
+        // Ekkor errort dob vissza, és ettől a teljes tranzakció visszagörgetődik.
         if (result.count !== ticketIds.length) {
           throw new Error('CONFLICT');
         }
@@ -86,14 +83,15 @@ export default async function ShowBookingPage({
         return booking.id;
       });
     } catch {
-      // Ütközés vagy más hiba esetén nincs foglalás
+
+      // Ütközés vagy más hiba esetén nincs foglalás.
       bookingId = null;
     }
 
-    // Frissíti az ülésrend oldalt, hogy az új állapot (foglalt székek) látsszon
+    // Frissíti az ülésrend oldalt, hogy az új állapot (foglalt székek) látsszon.
     revalidatePath(`/shows/${id}`);
 
-    // Hiba esetén vissza az ülésrendre, hibaüzenettel; siker esetén a visszaigazoló oldalra
+    // Hiba esetén vissza az ülésrendre hibaüzenettel, siker esetén a visszaigazoló oldalra.
     if (!bookingId) {
       redirect(`/shows/${id}?error=conflict`);
     }

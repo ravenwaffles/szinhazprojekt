@@ -4,8 +4,9 @@ import { notFound, redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import ConfirmButton from '@/app/components/ConfirmButton';
 
-// Lemondási feltétel: az előadás kezdete előtt legalább ennyi órával lehet lemondani.
+// Lemondási feltétel. Az előadás kezdete előtt legalább ennyi órával lehet lemondani.
 // Ha a szabály változik, elég ezt az egy számot átírni.
+// Alapból 24 órával, azaz 1 nappal az aktuális előadás előtt lehet lemondani a foglalást.
 const CANCEL_DEADLINE_HOURS = 24;
 
 // Foglalás visszaigazoló és megtekintő oldal (/bookings/<azonosító>).
@@ -17,7 +18,7 @@ export default async function BookingConfirmationPage({
 }) {
   const { id } = await params;
 
-  // A foglalás a jegyeivel, az előadással és az eseménnyel együtt
+  // A foglalás a jegyekkel, az előadással és az eseménnyel együtt.
   const booking = await prisma.booking.findUnique({
     where: { id },
     include: {
@@ -32,31 +33,33 @@ export default async function BookingConfirmationPage({
     notFound();
   }
 
-  // Egy foglalás egy előadásra szól, ezért elég az első jegy előadását venni
+  // Egy foglalás egy előadásra szól, ezért elég az első jegy előadását venni.
   const show = booking.tickets[0]?.show;
   const total = booking.tickets.reduce((sum, t) => sum + t.price, 0);
-  // A látogató számára megjelenő rövid azonosító: a hosszú belső azonosító első 8 karaktere
+
+  // A látogató számára megjelenő rövid azonosító, a hosszú belső azonosító első 8 karaktere.
   const code = booking.id.slice(0, 8).toUpperCase();
 
-  // A lemondás határideje: az előadás kezdete mínusz a megengedett órák
+  // A lemondás határideje, az előadás kezdete mínusz a megengedett órák, alapból 24 fent.
   const deadline = show
     ? new Date(show.startTime.getTime() - CANCEL_DEADLINE_HOURS * 60 * 60 * 1000)
     : null;
-  // Ez csak a megjelenítést vezérli (gomb vagy tájékoztató szöveg).
-  // A tényleges ellenőrzést a szerver is elvégzi lent, a Server Actionben.
+
+  // Ez a rész csak a megjelenítést vezérli.
+  // A tényleges ellenőrzést a szerver is elvégzi lent, a suerver functionben.
   const canCancel = deadline ? Date.now() < deadline.getTime() : true;
 
-  // SERVER ACTION: a látogató lemondja a saját foglalását
+  // Szerver function. A látogató lemondja a saját foglalását.
   async function cancelOwnBooking() {
     'use server';
 
-    // A határidőt itt, a szerveren is ellenőrizzük, nem csak a gomb elrejtésével:
-    // a gombot nem látó felhasználó is küldhetne kérést, ezért a szerveren kell eldönteni.
+    // A határidőt itt, a szerveren is ellenőrizzük.
     const current = await prisma.booking.findUnique({
       where: { id },
       include: { tickets: { include: { show: true } } },
     });
-    // Ha a foglalás közben már nem létezik, nincs mit lemondani
+
+    // Ha a foglalás közben már nem létezik, nincs mit lemondani.
     if (!current) redirect('/my-booking?cancelled=1');
 
     const start = current.tickets[0]?.show.startTime;
@@ -64,11 +67,12 @@ export default async function BookingConfirmationPage({
       start &&
       Date.now() >= start.getTime() - CANCEL_DEADLINE_HOURS * 60 * 60 * 1000
     ) {
-      // Lejárt a határidő: nem mondható le, vissza a foglalás oldalára
+
+      // Ha lejárt a határidő, nem mondható le a foglalás, ezért a felhasználó visszakerül a foglalás oldalára.
       redirect(`/bookings/${id}`);
     }
 
-    // Egy tranzakcióban: a székek felszabadítása és a foglalás törlése együtt sikerül vagy együtt marad el
+    // A székek felszabadítása és a foglalás törlése egyszerre történik, elkerülve a félig törölt adatokat ha esetleg valami félremegy. 
     await prisma.$transaction([
       prisma.ticket.updateMany({
         where: { bookingId: id },

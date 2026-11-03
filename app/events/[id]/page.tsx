@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-// Mindig friss adatot kérjen az adatbázisból, ne tárolja el az oldalt előre
+// Mindig friss adatot kér az adatbázisból, nem tárolja el az oldalt előre.
 export const dynamic = 'force-dynamic';
 
 // Esemény adatlapja (/events/<azonosító>): az esemény adatai és az előadási időpontok.
@@ -13,8 +13,8 @@ export default async function EventDetailPage({
 }) {
   const { id } = await params;
 
-  // Lekérjük az adott eseményt a hozzá tartozó előadási időpontokkal (shows).
-  // A jegyeket is betöltjük, bár most nem jelenítjük meg (később a szabad helyek számához jó lehet).
+  // Lekéri az adott eseményt a hozzá tartozó előadási időpontokkal (shows).
+  // A jegyeket is betölti.
   const event = await prisma.event.findUnique({
     where: { id },
     include: {
@@ -26,7 +26,7 @@ export default async function EventDetailPage({
     },
   });
 
-  // Ha nincs ilyen azonosítójú esemény, 404-es oldalt mutat
+  // Ha nincs ilyen azonosítójú esemény, 404-es errort dob.
   if (!event) {
     notFound();
   }

@@ -6,13 +6,15 @@ import { requireAdmin } from '@/lib/auth';
 
 // Új esemény létrehozása (/admin/events/new): az esemény, az első előadás és az ülésrend egyszerre jön létre.
 export default async function NewEventPage() {
-  // Védelem: belépés nélkül a belépési oldalra irányít
+
+  // Beléptetés az oldalra. Belépés nélkül a login oldalra irányít.
   await requireAdmin();
 
-  // SERVER ACTION: az esemény, az előadás és a székek létrehozása
+  // Szerver function. Az esemény, az előadás és a székek létrehozása.
   async function createEvent(formData: FormData) {
     'use server';
-    // A műveletet külön is védeni kell, mert a Server Action közvetlenül is hívható
+    
+    // Külön védelem a műveletnek, mert a server action külön is meghívható.
     await requireAdmin();
 
     const title = (formData.get('title') as string)?.trim();
@@ -25,16 +27,16 @@ export default async function NewEventPage() {
     const seatsPerRow = Number(formData.get('seatsPerRow'));
     const price = Number(formData.get('price'));
 
-    // Szerveroldali ellenőrzés: az űrlap korlátait a szerver is érvényesíti,
-    // mert a böngészőben megadott korlátok megkerülhetők.
+    // Szerveroldali ellenőrzés. Az űrlap korlátait a szerver is érvényesíti, mert a böngészőben megadott korlátok megkerülhetők.
     if (!title || !description || !location || !startTime) return;
     if (!['színház', 'koncert'].includes(category)) return;
-    // Legfeljebb 20 sor és soronként legfeljebb 30 szék
+
+    // Legfeljebb 20 sor és soronként legfeljebb 30 szék, ez később módosítható szükség szerint.
     if (!(rows >= 1 && rows <= 20) || !(seatsPerRow >= 1 && seatsPerRow <= 30)) return;
     if (!(price >= 0)) return;
 
     // Az ülésrend generálása: a sorok betűjelet kapnak (A, B, C...), a székek számot (1, 2, 3...).
-    // Egy szék egy jegy-rekord, a székjel pl. "B12" (B sor, 12. szék).
+    // Minden szék külön azonosítóval rendelkezik, pl. B12 szék = B sor, 12. szék balról.
     const rowLetters = 'ABCDEFGHIJKLMNOPQRST'.slice(0, rows).split('');
     const tickets = rowLetters.flatMap((letter) =>
       Array.from({ length: seatsPerRow }, (_, i) => ({
@@ -44,8 +46,8 @@ export default async function NewEventPage() {
       }))
     );
 
-    // Egyetlen beágyazott létrehozás: az esemény, az előadása és a székek együtt jönnek létre,
-    // ha valami hibázik, egyik sem marad vissza félig kész állapotban.
+    // Egyetlen beágyazott létrehozás. Az esemény, az előadása és a székek együtt jönnek létre.
+    // Ez azért fontos, mert ha hibába ütközik a létrehozás, egyik rész sem marad vissza félig kész állapotban.
     await prisma.event.create({
       data: {
         title,

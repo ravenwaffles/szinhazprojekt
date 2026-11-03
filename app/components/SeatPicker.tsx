@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-// Egy szék (jegy) adatai, ahogy az oldal átadja
+// Egy szék (jegy) adatai, ahogy az oldal átadja.
 type Ticket = {
   id: string;
   seatNumber: string;
@@ -20,7 +20,7 @@ function parseSeat(seatNumber: string) {
 
 // Interaktív ülésrend: a székek soronként jelennek meg (felülnézet),
 // kattintással kijelölhetők, a kijelölés után megjelenik a foglalási űrlap.
-// Kliensoldali komponens ('use client'), mert a kijelölést a böngészőben, azonnal kezeli.
+// Kliensoldali komponens, mert a kijelölést a böngészőben, azonnal kezeli.
 export default function SeatPicker({
   tickets,
   bookTicketsAction,
@@ -28,10 +28,11 @@ export default function SeatPicker({
   tickets: Ticket[];
   bookTicketsAction: (formData: FormData) => Promise<void>;
 }) {
-  // A látogató által kijelölt székek azonosítói
+
+  // A látogató által kijelölt székek azonosítói.
   const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([]);
 
-  // Szék ki- vagy bekapcsolása kattintásra
+  // Szék ki- vagy bekapcsolása kattintásra.
   const toggleSeat = (id: string) => {
     setSelectedSeatIds((prev) =>
       prev.includes(id) ? prev.filter((seatId) => seatId !== id) : [...prev, id]
@@ -54,7 +55,7 @@ export default function SeatPicker({
   // egyforma széles rácsra kerül, és a rövidebb sorok is egymás alatt maradnak.
   const cols = Math.max(1, ...rows.map((r) => r.seats.length));
 
-  // A kijelölt székek és a végösszegük
+  // A kijelölt székek és a összegük.
   const selectedTickets = tickets.filter((t) => selectedSeatIds.includes(t.id));
   const totalPrice = selectedTickets.reduce((sum, t) => sum + t.price, 0);
 
@@ -64,9 +65,7 @@ export default function SeatPicker({
       <div
         className="mx-auto w-full"
         style={{
-          // A betűméretet a konténer szélességéhez viszonyítjuk (lásd lent, fontSize)
           containerType: 'inline-size',
-          // Kevés széknél ne legyenek túl nagyok a székek (kb. 44 px/szék a maximum)
           maxWidth: `${cols * 44 + 64}px`,
         }}
       >
@@ -95,18 +94,15 @@ export default function SeatPicker({
                   <button
                     key={ticket.id}
                     type="button"
-                    // A foglalt székre nem lehet kattintani
+                    // A foglalt székre nem lehet kattintani.
                     disabled={isBooked}
                     onClick={() => toggleSeat(ticket.id)}
-                    // Akadálymentesség: a képernyőolvasó a székjelet, az árat és az állapotot is felolvassa
+                    // A képernyőolvasó a székjelet, az árat és az állapotot is felolvassa.
                     title={`${ticket.seatNumber} • ${ticket.price} Ft`}
                     aria-label={`${ticket.seatNumber} szék, ${ticket.price} forint${isBooked ? ', foglalt' : ''}`}
                     aria-pressed={isSelected}
                     style={{
-                      // Négyzet alakú szék
                       aspectRatio: '1 / 1',
-                      // A szám mérete a szék méretéhez igazodik (legfeljebb 13 px),
-                      // így 30 széknél is elfér a szám
                       fontSize: `min(13px, calc((100cqw - 2rem) / ${cols} * 0.4))`,
                     }}
                     className={`w-full p-0 rounded-sm border font-semibold transition flex items-center justify-center overflow-hidden leading-none ${

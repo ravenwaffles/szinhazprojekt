@@ -1,10 +1,10 @@
 import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 
-// Mindig friss adatot kérjen az adatbázisból, ne tárolja el az oldalt előre
+// Mindig friss adatot kér az adatbázisból, nem tárolja el az oldalt előre.
 export const dynamic = 'force-dynamic';
 
-// Főoldal: az összes meghirdetett esemény kártyákon.
+// Főoldal. Az összes meghirdetett esemény kártyákon, egyelőre design nélkül.
 export default async function HomePage() {
   const events = await prisma.event.findMany();
 

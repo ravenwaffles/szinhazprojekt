@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 // Újrahasználható gomb megerősítő ablakkal ("Biztosan törölni akarod? Igen / Nem").
 // A gombot egy <form> belsejébe kell tenni: a megerősítés után ez a komponens küldi el az űrlapot,
-// ami a Server Actiont hívja. Megerősítés nélkül nem történik semmi.
+// ami a szerver functiont hívja. Megerősítés nélkül nem történik semmi.
 // Kliensoldali komponens, mert a felugró ablakot a böngészőben kezeli.
 export default function ConfirmButton({
   label,
@@ -19,6 +19,7 @@ export default function ConfirmButton({
   confirmLabel?: string; // a megerősítő gomb felirata
   className?: string; // a gomb megjelenése
 }) {
+
   // Nyitva van-e az ablak
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -33,13 +34,15 @@ export default function ConfirmButton({
       if (e.key === 'Escape') setOpen(false);
     };
     window.addEventListener('keydown', onKey);
+
     // Az ablak bezárásakor eltávolítjuk a billentyűfigyelőt
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
   const confirm = () => {
     setOpen(false);
-    // Elküldi azt az űrlapot, amelyikben ez a gomb van (ez hívja meg a Server Actiont)
+
+    // Elküldi azt az űrlapot, amelyikben ez a gomb van (ez hívja meg a szerver functiont)
     triggerRef.current?.form?.requestSubmit();
   };
 
@@ -56,12 +59,11 @@ export default function ConfirmButton({
       </button>
 
       {open && (
-        // Sötét háttér: a rá kattintás bezárja az ablakot
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           onClick={() => setOpen(false)}
         >
-          {/* Az ablak: akadálymentességi szerepkört kapott, hogy a képernyőolvasó felolvassa.
+          {/* Az ablak, akadálymentességi szerepkört kapott, hogy a képernyőolvasó felolvassa.
               A kattintás nem terjed tovább a háttérre, így az ablakra kattintva nem záródik be. */}
           <div
             role="alertdialog"
