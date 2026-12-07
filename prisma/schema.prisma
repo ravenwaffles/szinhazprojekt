@@ -24,6 +24,7 @@ model Show {
   startTime DateTime
   location  String
   tickets   Ticket[]
+  venue String @default("") // a nézőtér-sablon azonosítója (üres: rácsos elrendezés)
 }
 
 model Ticket {
@@ -37,6 +38,11 @@ model Ticket {
   booking       Booking?  @relation(fields: [bookingId], references: [id])
   holdToken     String?
   holdExpiresAt DateTime?
+  section String @default("")  // szekció neve, pl. "Földszint"
+  tier    String @default("")  // jegykategória, pl. "Normál", "VIP"
+  col     Int    @default(0)   // a szék oszlop-pozíciója a rácson (a folyosókat is beleszámolva), 0 = régi elrendezés
+  x Float @default(0) // a szék helye a térképen
+  y Float @default(0)
 
   @@index([holdToken])
 }
@@ -47,6 +53,10 @@ model Booking {
   email        String
   tickets      Ticket[]
   createdAt    DateTime @default(now())
+  status      String    @default("CONFIRMED") // CONFIRMED (aktív) vagy CANCELLED (lemondott)
+  cancelledAt DateTime? // a lemondás ideje
+  cancelledBy String?   // VISITOR (látogató), ADMIN, EVENT_DELETED (az esemény törlése miatt)
+  snapshot    String    @default("")          // a lemondáskor elmentett adatok (JSON): esemény, időpont, székek, összeg
 }
 
 model AdminUser {

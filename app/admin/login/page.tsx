@@ -10,12 +10,13 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  // Aki már be van lépve, az nem kapja meg újra a belépési oldalt, hanem az adminra kerül
+
+  // Aki már be van lépve, az nem kapja meg újra a belépési oldalt, hanem bekerül az admin oldalra.
   if (await getAdmin()) redirect('/admin');
-  // Az ?error=1 jelzi, hogy az előző belépési kísérlet sikertelen volt
+  // Az "?error=1" jelzi, hogy az előző belépési kísérlet sikertelen volt.
   const { error } = await searchParams;
 
-  // SERVER ACTION: belépés ellenőrzése
+  // Szerver function. Belépés ellenőrzése.
   async function login(formData: FormData) {
     'use server';
 
@@ -25,13 +26,14 @@ export default async function LoginPage({
     if (!username || !password) redirect('/admin/login?error=1');
 
     const user = await prisma.adminUser.findUnique({ where: { username } });
-    // Szándékosan ugyanazt a hibaüzenetet adjuk ismeretlen felhasználónévre és hibás jelszóra is,
-    // így a hibaüzenetből nem lehet kitalálni, hogy melyik felhasználónév létezik.
+    
+    // Szándékosan összevont hibaüzenet felhasználónév + jelszó egyben,
+    // így a hibaüzenetből nem lehet kitalálni, hogy milyen felhasználónevek léteznek.
     if (!user || !verifyPassword(password, user.passwordHash)) {
       redirect('/admin/login?error=1');
     }
 
-    // Sikeres belépés: aláírt munkamenet-süti létrehozása, majd az admin felületre
+    // Sikeres belépésnél aláírt cookie létrehozása, majd továbbítás az admin felületre.
     await createSession(user.id);
     redirect('/admin');
   }

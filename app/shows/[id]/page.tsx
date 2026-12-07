@@ -36,11 +36,15 @@ export default async function ShowBookingPage({
   // A kártya szélességét a legszélesebb sor székszáma határozza meg:
   // a székjel számrészéből (pl. "B12" -> 12) kiolvassuk a legnagyobb értéket.
   // Így kevés széknél kompakt marad az oldal, sok széknél (max. 30) kihasználja a képernyőt.
-  const cols = Math.max(
+    const cols = Math.max(
     1,
-    ...show.tickets.map((t) => Number(t.seatNumber.match(/\d+$/)?.[0] ?? 0))
+    ...show.tickets.map((t) =>
+      t.col > 0 ? t.col : Number(t.seatNumber.match(/\d+$/)?.[0] ?? 0)
+    )
   );
-  const cardMaxWidth = Math.min(1400, Math.max(768, cols * 44 + 160));
+    const cardMaxWidth = show.venue
+    ? 1200
+    : Math.min(1400, Math.max(768, cols * 44 + 160));;
 
   // Szerver function. A foglalás elmentése az adatbázisban.
   // A szerveren fut, a böngésző csak az űrlap adatait küldi el.
@@ -130,23 +134,11 @@ export default async function ShowBookingPage({
         )}
 
         {/* Az interaktív ülésrend (kliensoldali komponens), a foglalási műveletet paraméterként kapja */}
-        <SeatPicker tickets={show.tickets} bookTicketsAction={bookTickets} />
-
-        {/* JELMAGYARÁZAT */}
-        <div className="flex gap-6 justify-center text-sm text-gray-600 pt-6 mt-6 border-t border-gray-100">
-          <div className="flex items-center gap-2">
-            <span className="w-4 h-4 bg-indigo-50 border border-indigo-200 rounded"></span>
-            <span>Szabad</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-4 h-4 bg-indigo-600 border border-indigo-700 rounded"></span>
-            <span>Kijelölt</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-4 h-4 bg-gray-200 border border-gray-300 rounded"></span>
-            <span>Foglalt</span>
-          </div>
-        </div>
+        <SeatPicker
+          tickets={show.tickets}
+          venue={show.venue}
+          bookTicketsAction={bookTickets}
+        />
       </div>
     </main>
   );

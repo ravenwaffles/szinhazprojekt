@@ -1,26 +1,172 @@
 @import "tailwindcss";
 
+/* ===== SZÍNPALETTA: barnás-feketés mozi hangulat, borostyán (arany) kiemeléssel =====
+   A Tailwind a színeket változókból veszi, ezért az itt megadott értékek az egész alkalmazásban érvényesek.
+   A szürke skála meg van fordítva: a 50 a legsötétebb, a 950 a legvilágosabb,
+   így a meglévő osztályok (pl. text-gray-800) sötét háttéren is olvashatók maradnak. */
+@theme {
+  --color-gray-50: #17110c;
+  --color-gray-100: #382a1d;
+  --color-gray-200: #3d2e20;
+  --color-gray-300: #5c4833;
+  --color-gray-400: #b09e85;
+  --color-gray-500: #c9baa2;
+  --color-gray-600: #d8cbb6;
+  --color-gray-700: #e6dbc8;
+  --color-gray-800: #f1e9da;
+  --color-gray-900: #faf5ea;
+  --color-gray-950: #fffaf0;
+
+  /* A korábbi kék (indigo) kiemelés helyett borostyán / arany */
+  --color-indigo-50: #2b2014;
+  --color-indigo-100: #3a2a18;
+  --color-indigo-200: #6b4e26;
+  --color-indigo-300: #8f6a33;
+  --color-indigo-400: #b88a42;
+  --color-indigo-500: #d6993a;
+  --color-indigo-600: #c8872c; /* gombok, aktív elemek */
+  --color-indigo-700: #e3b050; /* linkek, azonosítók */
+  --color-indigo-800: #ecc777;
+  --color-indigo-900: #f3d9a0; /* címsorok */
+  --color-indigo-950: #f8e8c4;
+
+  /* Hibák, sikerüzenetek, figyelmeztetések sötét háttérhez igazítva */
+  --color-red-50: #3a1a17;
+  --color-red-100: #4a201c;
+  --color-red-200: #7a2f28;
+  --color-red-300: #a3453b;
+  --color-red-600: #dc4a3c;
+  --color-red-700: #f08a7e;
+
+  --color-green-50: #15261a;
+  --color-green-100: #1d3322;
+  --color-green-200: #2f5a37;
+  --color-green-700: #86d99a;
+
+  --color-orange-50: #36230f;
+}
+
+/* ===== ALAP BEÁLLÍTÁSOK ===== */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* A böngésző beépített elemei (dátumválasztó, legördülő lista, görgetősáv) is sötétek lesznek */
+  color-scheme: dark;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background-color: #0c0805;
+  /* Nagyobb alapméret: minden szöveg (és a rem-ben megadott méretek) arányosan nőnek */
+  font-size: 17px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /* A felső és alsó filmsáv helye */
+  padding: 28px 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #2a1d12 0%, #150f0a 45%, #0c0805 100%) fixed;
+  color: #f1e9da;
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+/* Az oldalak saját háttere helyett a közös háttér látszik */
+main {
+  background: transparent;
+  min-height: calc(100vh - 56px);
+}
+
+/* Címsorok: elegáns serif betűtípus */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  letter-spacing: 0.01em;
+}
+
+/* A kártyák (eddig fehér dobozok) sötétbarnák */
+.bg-white {
+  background-color: #241a12;
+}
+
+/* Az arany gombokon sötét felirat olvasható a legjobban */
+.bg-indigo-600 {
+  color: #1a1008;
+}
+
+::selection {
+  background: #c8872c;
+  color: #1a1008;
+}
+
+/* Az alapértelmezett szegélyszín finom barna (a Tailwind 4 alapból a szövegszínt használná) */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-300);
+  }
+}
+
+/* ===== NÉZŐTÉR-TÉRKÉP (SVG) sötét témához ===== */
+svg polygon {
+  fill: #33261a;
+  stroke: #6a563f;
+}
+svg text {
+  fill: #d8cbb6;
+}
+/* Foglalt székek: halvány, "kialudt" */
+svg rect[fill='#d1d5db'] {
+  fill: #2a1f15;
+  stroke: #4b3a29;
+}
+
+/* ===== FILMTEKERCS-SÁVOK az oldal tetején és alján ===== */
+.film-strip {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 40;
+  pointer-events: none;
+  background-color: #090604;
+  /* A perforációs lyukak egy ismétlődő kis SVG-ből készülnek */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='28'%3E%3Crect x='8' y='8' width='14' height='12' rx='3' fill='%23c9a96b' fill-opacity='.8'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 30px 28px;
+}
+.film-top {
+  top: 0;
+  border-bottom: 2px solid #3a2a1a;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+.film-bottom {
+  bottom: 0;
+  border-top: 2px solid #3a2a1a;
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.6);
+}
+
+/* Jól látható helykitöltő szöveg az űrlapmezőkben */
+::placeholder {
+  color: #a59880;
+  opacity: 1;
+}
+
+/* A letiltott gombok (pl. foglalt székek) halványabbak */
+button:disabled {
+  opacity: 0.55;
+}
+
+/* Telefonon vékonyabb sávok */
+@media (max-width: 640px) {
+  .film-strip {
+    height: 22px;
+    background-size: 24px 22px;
+  }
+  body {
+    padding: 22px 0;
+  }
+  main {
+    min-height: calc(100vh - 44px);
+  }
 }

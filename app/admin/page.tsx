@@ -3,23 +3,39 @@ import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireAdmin, destroySession } from '@/lib/auth';
+import { cancelBookingTx, cancelledByLabel, parseSnapshot } from '@/lib/booking';
 import ConfirmButton from '@/app/components/ConfirmButton';
 
-// Main admin felület. Események, előadások, és foglalások kezelése.
+// Admin felület: események, előadások foglaltsága és foglalások kezelése.
 // Szerveroldalon készül, az adatokat közvetlenül az adatbázisból kéri le.
-export default async function AdminPage() {
-
-  // Védelem. Érvényes munkamenet nélkül átirányít a belépési oldalra.
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  // Védelem: érvényes munkamenet nélkül átirányít a belépési oldalra
   await requireAdmin();
 
-  // Az előadások a jegyeikkel együtt. A foglaltsági arány sávhoz megszámolja a székeket.
+  // A foglalások szűrője: aktív (alapértelmezett), lemondott vagy mind
+  const { status } = await searchParams;
+  const filter = status === 'cancelled' || status === 'all' ? status : 'active';
+  const where =
+    filter === 'active'
+      ? { status: 'CONFIRMED' }
+      : filter === 'cancelled'
+      ? { status: 'CANCELLED' }
+      : {};
+
+  // Az előadások a jegyeikkel együtt: a foglaltsági sávokhoz meg kell számolni a foglalt székeket
   const shows = await prisma.show.findMany({
     orderBy: { startTime: 'asc' },
     include: { event: true, tickets: true },
   });
 
-  // A foglalások a jegyekkel és az előadással együtt a táblázathoz, a legújabb foglalások felül/elöl.
+  // A foglalások a jegyekkel és az előadással együtt a táblázathoz, legújabb elöl.
+  // A lemondott foglalásoknak már nincsenek jegyeik, az adataik a mentett pillanatképben vannak.
   const bookings = await prisma.booking.findMany({
+    where,
     orderBy: { createdAt: 'desc' },
     include: {
       tickets: {
@@ -29,65 +45,74 @@ export default async function AdminPage() {
     },
   });
 
-  // Az események listája.
+  const [activeCount, cancelledCount] = await Promise.all([
+    prisma.booking.count({ where: { status: 'CONFIRMED' } }),
+    prisma.booking.count({ where: { status: 'CANCELLED' } }),
+  ]);
+
+  // Az események listája az előadások számával együtt
   const events = await prisma.event.findMany({
     orderBy: { createdAt: 'desc' },
+    include: { _count: { select: { shows: true } } },
   });
 
-  // Szerver function. Foglalás lemondása, a székek felszabadítása.
+  // SERVER ACTION: foglalás lemondása, a székek felszabadítása.
+  // A foglalás nem törlődik, "lemondott" státuszt kap a visszakövethetőség miatt.
   async function cancelBooking(formData: FormData) {
     'use server';
-
-    // Külön védelem a műveletnek, mert a szerver function külön is meghívható.
+    // A Server Action külön, közvetlenül hívható végpont, ezért az oldal védelme
+    // önmagában nem elég: minden műveletnél újra ellenőrizzük a belépést.
     await requireAdmin();
 
     const bookingId = formData.get('bookingId') as string;
     if (!bookingId) return;
 
-    // A székek felszabadítása és a foglalás törlése egyszerre fut, így ha valami nem sikerül, nem marad félig kész állapot.
-    await prisma.$transaction([
-      prisma.ticket.updateMany({
-        where: { bookingId },
-        data: { status: 'FREE', bookingId: null },
-      }),
-      prisma.booking.delete({ where: { id: bookingId } }),
-    ]);
+    await prisma.$transaction((tx) => cancelBookingTx(tx, bookingId, 'ADMIN'));
 
     revalidatePath('/admin');
   }
 
-  // Szerver function. Esemény törlése a hozzá tartozó foglalásokkal együtt.
+  // SERVER ACTION: esemény törlése.
+  // Az aktív foglalások előbb lemondott állapotba kerülnek (ok: az esemény törlése),
+  // így az adataik megmaradnak. Az előadások és jegyek a törléskor automatikusan törlődnek (Cascade).
   async function deleteEvent(formData: FormData) {
     'use server';
-
-    // Külön védelem a műveletnek, mert a szerver function külön is meghívható.
     await requireAdmin();
 
     const eventId = formData.get('eventId') as string;
     if (!eventId) return;
 
-    // Az esemény törlésekor az előadások és jegyek automatikusan - Cascade - törlődnek,
-    // a foglalások viszont külön táblában vannak, ezért azokat előbb külön töröljük.
-    const affected = await prisma.booking.findMany({
-      where: { tickets: { some: { show: { eventId } } } },
-      select: { id: true },
-    });
-
-    await prisma.$transaction([
-      prisma.booking.deleteMany({ where: { id: { in: affected.map((b) => b.id) } } }),
-      prisma.event.delete({ where: { id: eventId } }), // az előadások és jegyek automatikusan törlődnek (Cascade)
-    ]);
+    await prisma.$transaction(
+      async (tx) => {
+        const affected = await tx.booking.findMany({
+          where: { status: 'CONFIRMED', tickets: { some: { show: { eventId } } } },
+          select: { id: true },
+        });
+        for (const b of affected) {
+          await cancelBookingTx(tx, b.id, 'EVENT_DELETED');
+        }
+        await tx.event.delete({ where: { id: eventId } });
+      },
+      { timeout: 30000 }
+    );
 
     revalidatePath('/');
     revalidatePath('/admin');
   }
 
-  // Szerver function. Kijelentkezés és cookie törlése.
+  // SERVER ACTION: kijelentkezés (a munkamenet-süti törlése)
   async function logout() {
     'use server';
     await destroySession();
     redirect('/admin/login');
   }
+
+  const tab = (active: boolean) =>
+    `px-3 py-1.5 rounded-lg text-sm font-semibold border ${
+      active
+        ? 'bg-indigo-600 text-white border-indigo-600'
+        : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'
+    }`;
 
   return (
     <main className="min-h-screen bg-gray-50 p-8 flex flex-col items-center">
@@ -107,7 +132,7 @@ export default async function AdminPage() {
           </form>
         </div>
 
-        {/* Események, lista, új esemény felvitele, törlés megerősítéssel. */}
+        {/* ESEMÉNYEK: lista, új esemény felvitele, törlés megerősítéssel */}
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-xl font-bold text-gray-800">Események ({events.length})</h2>
           <Link
@@ -125,17 +150,15 @@ export default async function AdminPage() {
             <div key={e.id} className="flex items-center justify-between p-4">
               <div>
                 <p className="font-semibold text-gray-800">{e.title}</p>
-                <p className="text-sm text-gray-500">
-                  {e.category}
-                </p>
+                <p className="text-sm text-gray-500">{e.category}</p>
               </div>
               <form action={deleteEvent}>
                 <input type="hidden" name="eventId" value={e.id} />
-                {/* A gomb a megerősítő ablak után küldi el az űrlapot. */}
+                {/* A gomb a megerősítő ablak után küldi el az űrlapot */}
                 <ConfirmButton
                   label="Törlés"
                   title="Biztosan törölni akarod az eseményt?"
-                  message={`„${e.title}” és az összes előadása, jegye és foglalása véglegesen törlődik. Ez nem vonható vissza.`}
+                  message={`„${e.title}” és az összes előadása, jegye törlődik. Az aktív foglalások lemondott állapotba kerülnek, az adataik megmaradnak. Ez nem vonható vissza.`}
                   confirmLabel="Igen, törlöm"
                   className="text-red-600 hover:text-white hover:bg-red-600 border border-red-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
                 />
@@ -144,14 +167,13 @@ export default async function AdminPage() {
           ))}
         </div>
 
-        {/* Foglaltsági sáv. Előadásonként a foglalt és az összes hely aránya. */}
+        {/* FOGLALTSÁG: előadásonként a foglalt és az összes hely aránya */}
         <h2 className="text-xl font-bold text-gray-800 mb-3">Előadások foglaltsága</h2>
         <div className="grid gap-4 md:grid-cols-2 mb-10">
           {shows.map((show) => {
             const total = show.tickets.length;
             const booked = show.tickets.filter((t) => t.status === 'BOOKED').length;
-
-            // Ha nincs szék, 0-val való osztás helyett szimplán 0% a foglaltság.
+            // Nullával osztás ellen: ha nincs szék, a százalék 0
             const percent = total === 0 ? 0 : Math.round((booked / total) * 100);
             return (
               <div key={show.id} className="bg-white border rounded-xl p-5 shadow-sm">
@@ -177,14 +199,25 @@ export default async function AdminPage() {
           })}
         </div>
 
-        {/* Foglalások, táblázat lemondási lehetőséggel */}
-        <h2 className="text-xl font-bold text-gray-800 mb-3">
-          Foglalások ({bookings.length})
-        </h2>
+        {/* FOGLALÁSOK: szűrő és táblázat */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h2 className="text-xl font-bold text-gray-800">Foglalások</h2>
+          <div className="flex gap-2">
+            <Link href="/admin" className={tab(filter === 'active')}>
+              Aktív ({activeCount})
+            </Link>
+            <Link href="/admin?status=cancelled" className={tab(filter === 'cancelled')}>
+              Lemondott ({cancelledCount})
+            </Link>
+            <Link href="/admin?status=all" className={tab(filter === 'all')}>
+              Mind ({activeCount + cancelledCount})
+            </Link>
+          </div>
+        </div>
 
         {bookings.length === 0 ? (
           <div className="bg-white border rounded-xl p-8 text-center text-gray-500">
-            Még nincs foglalás.
+            Nincs ilyen foglalás.
           </div>
         ) : (
           <div className="bg-white border rounded-xl shadow-sm overflow-x-auto">
@@ -196,18 +229,30 @@ export default async function AdminPage() {
                   <th className="px-4 py-3">Előadás</th>
                   <th className="px-4 py-3">Székek</th>
                   <th className="px-4 py-3">Összeg</th>
-                  <th className="px-4 py-3">Időpont</th>
+                  <th className="px-4 py-3">Foglalás ideje</th>
+                  <th className="px-4 py-3">Állapot</th>
                   <th className="px-4 py-3"></th>
                 </tr>
               </thead>
               <tbody>
                 {bookings.map((b) => {
-
-                  // Egy foglalás egy előadásra szól, ezért elég egy - például az első - jegy előadását venni.
+                  const cancelled = b.status === 'CANCELLED';
+                  // Lemondott foglalásnál a mentett adatokból dolgozunk, aktívnál az élő jegyekből
+                  const snap = cancelled ? parseSnapshot(b.snapshot) : null;
                   const show = b.tickets[0]?.show;
-                  const total = b.tickets.reduce((sum, t) => sum + t.price, 0);
+                  const title = snap?.eventTitle || show?.event.title || '-';
+                  const startTime = snap?.startTime
+                    ? new Date(snap.startTime)
+                    : show?.startTime ?? null;
+                  const seatsText = snap
+                    ? snap.seats.map((s) => s.label).join(', ')
+                    : b.tickets.map((t) => t.seatNumber).join(', ');
+                  const total = snap
+                    ? snap.total
+                    : b.tickets.reduce((sum, t) => sum + t.price, 0);
+
                   return (
-                    <tr key={b.id} className="border-t">
+                    <tr key={b.id} className={`border-t ${cancelled ? 'bg-gray-50 text-gray-500' : ''}`}>
                       <td className="px-4 py-3 font-mono font-bold text-indigo-700">
                         #{b.id.slice(0, 8).toUpperCase()}
                       </td>
@@ -216,23 +261,17 @@ export default async function AdminPage() {
                         <p className="text-gray-500">{b.email}</p>
                       </td>
                       <td className="px-4 py-3">
-                        {show ? (
-                          <>
-                            <p>{show.event.title}</p>
-                            <p className="text-gray-500">
-                              {new Date(show.startTime).toLocaleString('hu-HU', {
-                                dateStyle: 'short',
-                                timeStyle: 'short',
-                              })}
-                            </p>
-                          </>
-                        ) : (
-                          '-'
+                        <p>{title}</p>
+                        {startTime && (
+                          <p className="text-gray-500">
+                            {startTime.toLocaleString('hu-HU', {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                            })}
+                          </p>
                         )}
                       </td>
-                      <td className="px-4 py-3">
-                        {b.tickets.map((t) => t.seatNumber).join(', ')}
-                      </td>
+                      <td className="px-4 py-3">{seatsText || '-'}</td>
                       <td className="px-4 py-3">{total} Ft</td>
                       <td className="px-4 py-3 text-gray-500">
                         {new Date(b.createdAt).toLocaleString('hu-HU', {
@@ -241,16 +280,41 @@ export default async function AdminPage() {
                         })}
                       </td>
                       <td className="px-4 py-3">
-                        <form action={cancelBooking}>
-                          <input type="hidden" name="bookingId" value={b.id} />
-                          <ConfirmButton
-                            label="Lemondás"
-                            title="Biztosan lemondod a foglalást?"
-                            message={`A(z) #${b.id.slice(0, 8).toUpperCase()} foglalás (${b.customerName}) törlődik, a székek pedig újra szabadok lesznek.`}
-                            confirmLabel="Igen, lemondom"
-                            className="text-red-600 hover:text-white hover:bg-red-600 border border-red-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
-                          />
-                        </form>
+                        {cancelled ? (
+                          <>
+                            <span className="inline-block rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-xs font-semibold">
+                              Lemondott
+                            </span>
+                            <p className="text-xs text-gray-500 mt-1">
+                              {b.cancelledAt &&
+                                new Date(b.cancelledAt).toLocaleString('hu-HU', {
+                                  dateStyle: 'short',
+                                  timeStyle: 'short',
+                                })}
+                              <br />
+                              {cancelledByLabel(b.cancelledBy)}
+                            </p>
+                          </>
+                        ) : (
+                          <span className="inline-block rounded-full bg-green-100 text-green-700 px-2 py-0.5 text-xs font-semibold">
+                            Aktív
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {/* Lemondott foglalást nem lehet újra lemondani */}
+                        {!cancelled && (
+                          <form action={cancelBooking}>
+                            <input type="hidden" name="bookingId" value={b.id} />
+                            <ConfirmButton
+                              label="Lemondás"
+                              title="Biztosan lemondod a foglalást?"
+                              message={`A(z) #${b.id.slice(0, 8).toUpperCase()} foglalás (${b.customerName}) lemondott állapotba kerül, a székek pedig újra szabadok lesznek.`}
+                              confirmLabel="Igen, lemondom"
+                              className="text-red-600 hover:text-white hover:bg-red-600 border border-red-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                            />
+                          </form>
+                        )}
                       </td>
                     </tr>
                   );
