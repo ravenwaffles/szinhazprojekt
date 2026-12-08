@@ -44,7 +44,7 @@ export default async function ShowBookingPage({
   );
     const cardMaxWidth = show.venue
     ? 1200
-    : Math.min(1400, Math.max(768, cols * 44 + 160));;
+    : Math.min(1400, Math.max(768, cols * 44 + 160));
 
   // Szerver function. A foglalás elmentése az adatbázisban.
   // A szerveren fut, a böngésző csak az űrlap adatait küldi el.

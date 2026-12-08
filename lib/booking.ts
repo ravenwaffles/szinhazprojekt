@@ -13,7 +13,7 @@ export type BookingSnapshot = {
   total: number;
 };
 
-// A lemondás okának magyar felirata
+// A lemondás oka
 export function cancelledByLabel(by: string | null) {
   if (by === 'VISITOR') return 'látogató által lemondva';
   if (by === 'ADMIN') return 'admin által lemondva';

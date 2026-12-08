@@ -42,7 +42,6 @@ export default async function LoginPage({
     <main className="min-h-screen bg-gray-50 p-8 flex flex-col items-center justify-center">
       <div className="w-full max-w-sm bg-white p-8 rounded-xl shadow-sm border border-gray-100">
         <h1 className="text-2xl font-bold text-indigo-900 mb-1">Admin belépés</h1>
-        <p className="text-sm text-gray-500 mb-6">Csak szervezők számára.</p>
 
         {/* Hibaüzenet sikertelen belépés után (a role="alert" miatt a képernyőolvasó is felolvassa) */}
         {error && (
