@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { requireAdmin, destroySession } from '@/lib/auth';
 import { cancelBookingTx, cancelledByLabel, parseSnapshot } from '@/lib/booking';
 import ConfirmButton from '@/app/components/ConfirmButton';
+import OccupancyList from '@/app/components/OccupancyList';
 
 // Az admin felület nézetei. A kiválasztott nézet az URL-ben van (?view=...),
 // így frissítés és vissza gomb után is ugyanott marad az ember.
@@ -121,6 +122,21 @@ export default async function AdminPage({
     revalidatePath('/admin');
   }
 
+  // Lemondott foglalás törlése
+  async function deleteBooking(formData: FormData) {
+  'use server';
+  await requireAdmin();
+
+  const bookingId = String(formData.get('bookingId') ?? '');
+
+  // Csak lemondott foglalás törölhető, aktív nem
+  await prisma.booking.deleteMany({
+    where: { id: bookingId, status: { not: 'CONFIRMED' } },
+  });
+
+  revalidatePath('/admin');
+}
+
   // SERVER ACTION: kijelentkezés (a munkamenet-süti törlése)
   async function logout() {
     'use server';
@@ -136,7 +152,7 @@ export default async function AdminPage({
   ];
 
   const sectionTab = (active: boolean) =>
-    `relative -mb-px px-5 py-3 text-sm font-semibold border-b-2 transition ${
+    `relative px-5 py-3 text-sm font-semibold border-b-2 transition ${
       active
         ? 'border-indigo-600 text-indigo-700'
         : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300'
@@ -169,7 +185,7 @@ export default async function AdminPage({
         </div>
 
         {/* NAVIGÁCIÓS SÁV: váltás a nézetek között */}
-        <nav className="flex border-b border-gray-300 mb-8 overflow-x-auto" aria-label="Admin nézetek">
+        <nav className="flex border-b border-gray-300 mb-8 overflow-x-auto overflow-y-hidden" aria-label="Admin nézetek">
           {sections.map((s) => (
             <Link
               key={s.id}
@@ -202,13 +218,20 @@ export default async function AdminPage({
                 <p className="p-6 text-center text-gray-500">Még nincs esemény.</p>
               )}
               {events.map((e) => (
-                <div key={e.id} className="flex items-center justify-between p-4">
-                  <div>
-                    <p className="font-semibold text-gray-800">{e.title}</p>
-                    <p className="text-sm text-gray-500">
-                      {e.category} • {e._count.shows} előadás
-                    </p>
-                  </div>
+              <div key={e.id} className="flex items-center justify-between p-4">
+                <div>
+                  <p className="font-semibold text-gray-800">{e.title}</p>
+                  <p className="text-sm text-gray-500">
+                    {e.category} • {e._count.shows} előadás
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/admin/events/new?id=${e.id}`}
+                    className="text-gray-600 hover:text-white hover:bg-indigo-600 border border-gray-300 hover:border-indigo-600 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                  >
+                    Szerkesztés
+                  </Link>
                   <form action={deleteEvent}>
                     <input type="hidden" name="eventId" value={e.id} />
                     {/* A gomb a megerősítő ablak után küldi el az űrlapot */}
@@ -221,12 +244,13 @@ export default async function AdminPage({
                     />
                   </form>
                 </div>
-              ))}
+              </div>
+            ))}
             </div>
           </section>
         )}
 
-        {/* FOGLALTSÁG: előadásonként a foglalt és az összes hely aránya */}
+        {/* FOGLALTSÁG: eseményenként csoportosítva, kattintásra lenyílik */}
         {view === 'shows' && (
           <section>
             <h2 className="text-xl font-bold text-gray-800 mb-3">Előadások foglaltsága</h2>
@@ -235,35 +259,7 @@ export default async function AdminPage({
                 Még nincs előadás.
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
-                {shows.map((show) => {
-                  const total = show.tickets.length;
-                  const booked = show.tickets.filter((t) => t.status === 'BOOKED').length;
-                  // Nullával osztás ellen: ha nincs szék, a százalék 0
-                  const percent = total === 0 ? 0 : Math.round((booked / total) * 100);
-                  return (
-                    <div key={show.id} className="bg-white border rounded-xl p-5 shadow-sm">
-                      <p className="font-semibold text-gray-800">{show.event.title}</p>
-                      <p className="text-sm text-gray-500">
-                        {new Date(show.startTime).toLocaleString('hu-HU', {
-                          dateStyle: 'medium',
-                          timeStyle: 'short',
-                        })}{' '}
-                        • {show.location}
-                      </p>
-                      <div className="w-full bg-gray-200 rounded-full h-2.5 mt-3">
-                        <div
-                          className="bg-indigo-600 h-2.5 rounded-full"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                      <p className="text-sm text-gray-600 mt-2">
-                        {booked} / {total} hely foglalt ({percent}%)
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
+              <OccupancyList />
             )}
           </section>
         )}
@@ -292,7 +288,7 @@ export default async function AdminPage({
 
             {bookings.length === 0 ? (
               <div className="bg-white border rounded-xl p-8 text-center text-gray-500">
-                Nincs ilyen foglalás.
+                Nincsen foglalás.
               </div>
             ) : (
               <div className="bg-white border rounded-xl shadow-sm overflow-x-auto">
@@ -380,20 +376,31 @@ export default async function AdminPage({
                             )}
                           </td>
                           <td className="px-4 py-3">
-                            {/* Lemondott foglalást nem lehet újra lemondani */}
-                            {!cancelled && (
-                              <form action={cancelBooking}>
-                                <input type="hidden" name="bookingId" value={b.id} />
-                                <ConfirmButton
-                                  label="Lemondás"
-                                  title="Biztosan lemondod a foglalást?"
-                                  message={`A(z) #${b.id.slice(0, 8).toUpperCase()} foglalás (${b.customerName}) lemondott állapotba kerül, a székek pedig újra szabadok lesznek.`}
-                                  confirmLabel="Igen, lemondom"
-                                  className="text-red-600 hover:text-white hover:bg-red-600 border border-red-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
-                                />
-                              </form>
-                            )}
-                          </td>
+  {cancelled ? (
+    // Lemondott foglalás: végleg törölhető az adatbázisból
+    <form action={deleteBooking}>
+      <input type="hidden" name="bookingId" value={b.id} />
+      <ConfirmButton
+        label="Törlés"
+        title="Biztosan törlöd a foglalást?"
+        message={`A(z) #${b.id.slice(0, 8).toUpperCase()} foglalás (${b.customerName}) véglegesen törlődik. Ez nem vonható vissza.`}
+        confirmLabel="Igen, törlöm"
+        className="text-red-600 hover:text-white hover:bg-red-600 border border-red-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+      />
+    </form>
+  ) : (
+    <form action={cancelBooking}>
+      <input type="hidden" name="bookingId" value={b.id} />
+      <ConfirmButton
+        label="Lemondás"
+        title="Biztosan lemondod a foglalást?"
+        message={`A(z) #${b.id.slice(0, 8).toUpperCase()} foglalás (${b.customerName}) lemondott állapotba kerül, a székek pedig újra szabadok lesznek.`}
+        confirmLabel="Igen, lemondom"
+        className="text-red-600 hover:text-white hover:bg-red-600 border border-red-300 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+      />
+    </form>
+  )}
+</td>
                         </tr>
                       );
                     })}

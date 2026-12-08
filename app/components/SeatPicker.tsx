@@ -262,12 +262,16 @@ export default function SeatPicker({
         >
           <h3 className="font-bold text-lg text-indigo-950">Foglalás véglegesítése</h3>
 
-          <p className="text-sm text-indigo-800">
-            Kijelölt székek:{' '}
-            <span className="font-bold">
-              {selectedTickets.map((t) => `${t.seatNumber} (${t.price} Ft)`).join('; ')}
-            </span>
-          </p>
+          <div className="text-sm text-indigo-800">
+          <p>Kijelölt székek ({selectedTickets.length} db):</p>
+          <ul className="mt-2 max-h-64 overflow-y-auto list-disc pl-5 space-y-1 font-bold">
+              {selectedTickets.map((t) => (
+                <li key={t.id}>
+                  {t.seatNumber} ({t.price} Ft)
+                </li>
+              ))}
+            </ul>
+          </div>
           <p className="text-base text-indigo-800 font-bold">Végösszeg: {totalPrice} Ft</p>
 
           {/* Rejtett mező: a kijelölt székek azonosítóit így küldjük el a szervernek */}

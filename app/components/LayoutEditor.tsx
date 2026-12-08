@@ -4,6 +4,12 @@ import { useMemo, useRef, useState } from 'react';
 import VenueMap, { type MapSeat } from '@/app/components/VenueMap';
 import { VENUES, getVenue, tierPalette, venueSeats, type Venue } from '@/lib/venues';
 
+type LayoutInitial = {
+  venue: string;
+  categories: { name: string; price: number }[];
+  assignments: Record<string, number>;
+};
+
 type Category = { id: number; name: string; price: string };
 
 const zoneSize = (rows: number[]) => rows.reduce((sum, n) => sum + n, 0);
@@ -11,7 +17,7 @@ const venueSize = (v: Venue) => v.zones.reduce((sum, z) => sum + zoneSize(z.rows
 
 // Az új esemény ülésrend-szerkesztője: sablon választása, jegykategóriák felvétele,
 // a szekciók "átfestése" a kategóriákkal. Az eredményt egy rejtett mezőben (JSON) küldi az űrlap.
-export default function LayoutEditor() {
+export default function LayoutEditor({ initial }: { initial?: LayoutInitial }) {
   const [venueKey, setVenueKey] = useState('nagyeloado');
   const nextId = useRef(3);
   const [categories, setCategories] = useState<Category[]>([

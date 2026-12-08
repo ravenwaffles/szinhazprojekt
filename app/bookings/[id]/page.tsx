@@ -144,9 +144,18 @@ export default async function BookingConfirmationPage({
           <p>
             <span className="font-semibold">E-mail:</span> {booking.email}
           </p>
-          <p>
-            <span className="font-semibold">Székek:</span> {seatsText || '-'}
-          </p>
+          <div>
+          <p className="font-semibold">Székek:</p>
+          {seatsText ? (
+            <ul className="mt-1 max-h-64 overflow-y-auto list-disc pl-5 space-y-1">
+              {seatsText.split(', ').map((seat) => (
+                <li key={seat}>{seat}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>-</p>
+          )}
+        </div>
           <p className="text-base font-bold text-gray-900 pt-2">Végösszeg: {total} Ft</p>
         </div>
 
